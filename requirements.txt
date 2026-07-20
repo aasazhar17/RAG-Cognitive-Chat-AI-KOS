@@ -1,0 +1,28 @@
+# Backend Core Dependencies
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+python-multipart>=0.0.9
+python-dotenv>=1.0.1
+
+# RAG & Document Processing
+llama-index>=0.10.0
+chromadb>=0.4.24
+rank-bm25>=0.2.2
+tavily-python>=0.3.3
+sentence-transformers>=2.5.0
+
+# Agentic Workflows
+langgraph>=0.0.30
+
+# Caching & Databases
+redis>=5.0.2
+supabase>=2.4.0
+
+# Frontend UI
+streamlit>=1.32.0
+
+# Testing & Dev
+pytest>=8.0.0
+httpx>=0.27.0

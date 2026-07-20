@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  # --- Backend Service (FastAPI) ---
+  backend:
+    build:
+      context: .
+      target: backend
+    container_name: ai_kos_backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_SSL=false  # local development redis uses plain TCP
+      - CHROMADB_HOST=chromadb
+      - CHROMADB_PORT=8000
+    depends_on:
+      - redis
+      - chromadb
+    restart: unless-stopped
+    networks:
+      - ai_kos_network
+
+  # --- Frontend Service (Streamlit Dashboard) ---
+  frontend:
+    build:
+      context: .
+      target: frontend
+    container_name: ai_kos_frontend
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      - BACKEND_API_URL=http://backend:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - ai_kos_network
+
+  # --- Local Vector Database (ChromaDB) ---
+  chromadb:
+    image: chromadb/chroma:0.4.24
+    container_name: ai_kos_chroma
+    ports:
+      - "8001:8000"  # Expose to localhost on 8001 to avoid conflicts
+    volumes:
+      - chromadb_data:/chroma_data
+    environment:
+      - ANONYMIZED_TELEMETRY=False
+      - PERSIST_DIRECTORY=/chroma_data
+    restart: unless-stopped
+    networks:
+      - ai_kos_network
+
+  # --- Local Redis Cache (Development Fallback) ---
+  redis:
+    image: redis:7.2-alpine
+    container_name: ai_kos_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    restart: unless-stopped
+    networks:
+      - ai_kos_network
+
+  # --- Local Relational Database (PostgreSQL) ---
+  postgres:
+    image: postgres:15-alpine
+    container_name: ai_kos_postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres_password_secret
+      - POSTGRES_DB=ai_kos
+    restart: unless-stopped
+    networks:
+      - ai_kos_network
+
+volumes:
+  chromadb_data:
+    driver: local
+  redis_data:
+    driver: local
+  postgres_data:
+    driver: local
+
+networks:
+  ai_kos_network:
+    driver: bridge

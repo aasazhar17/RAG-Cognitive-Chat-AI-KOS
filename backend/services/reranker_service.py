@@ -18,8 +18,11 @@ class RerankerService:
         self.tokenizer = None
         self.use_real_model = False
 
-        # Attempt to load Hugging Face libraries if environment supports it
-        if settings.APP_ENV != "test":
+        # Attempt to load Hugging Face libraries if environment supports it and not low resource
+        import os
+        is_low_resource = os.environ.get("LOW_RESOURCE_MODE", "False").lower() == "true"
+
+        if settings.APP_ENV != "test" and not is_low_resource:
             try:
                 import torch
                 from transformers import AutoTokenizer, AutoModelForSequenceClassification
@@ -35,7 +38,7 @@ class RerankerService:
                     f"Reranker: Could not load Hugging Face model (falling back to lexical overlap matcher). Error: {e}"
                 )
         else:
-            logger.info("Reranker: Lexical overlap mode active (test mode active).")
+            logger.info("Reranker: Lexical overlap mode active (low resource or test mode active).")
 
     def _lexical_score(self, query: str, text: str) -> float:
         """

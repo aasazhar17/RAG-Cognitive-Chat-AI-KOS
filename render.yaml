@@ -17,6 +17,8 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+      - key: LOW_RESOURCE_MODE
+        value: "True"
 
   # 2. Streamlit Frontend Web Service
   - type: web

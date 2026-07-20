@@ -1,0 +1,31 @@
+services:
+  # 1. FastAPI Backend Web Service
+  - type: web
+    name: ai-kos-backend
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        value: sqlite:///ai_kos.db
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+
+  # 2. Streamlit Frontend Web Service
+  - type: web
+    name: ai-kos-frontend
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run frontend/app.py --server.port $PORT --server.address 0.0.0.0
+    envVars:
+      - key: BACKEND_API_URL
+        fromService:
+          name: ai-kos-backend
+          type: web
+          property: host

@@ -22,15 +22,23 @@ class CRAGService:
         is_openai_placeholder = "placeholder" in settings.OPENAI_API_KEY.lower() or not settings.OPENAI_API_KEY
         is_tavily_placeholder = "placeholder" in settings.TAVILY_API_KEY.lower() or not settings.TAVILY_API_KEY
 
+        import sys
+        is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
+
         # Initialize OpenAI client if valid
-        if not is_openai_placeholder and settings.APP_ENV != "test":
+        if not is_openai_placeholder and not is_testing:
             try:
-                self.openai_client = OpenAI(api_key=settings.OPENAI_API_KEY)
+                self.openai_client = OpenAI(
+                    api_key=settings.OPENAI_API_KEY,
+                    timeout=15,
+                    max_retries=1
+                )
+                logger.info("CRAG: OpenAI grading client initialized.")
             except Exception as e:
                 logger.warning(f"CRAG: Failed to initialize OpenAI client: {e}")
 
         # Initialize Tavily client if valid
-        if not is_tavily_placeholder and settings.APP_ENV != "test":
+        if not is_tavily_placeholder and not is_testing:
             try:
                 self.tavily_client = TavilyClient(api_key=settings.TAVILY_API_KEY)
                 logger.info("CRAG: Tavily search client loaded successfully.")
@@ -65,7 +73,8 @@ class CRAGService:
                     model="gpt-4o-mini",
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=10,
-                    temperature=0.0
+                    temperature=0.0,
+                    timeout=15
                 )
                 score_str = response.choices[0].message.content.strip()
                 # Parse decimal float

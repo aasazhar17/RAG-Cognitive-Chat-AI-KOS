@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # --- Core Application Settings ---
     APP_NAME: str = Field(default="AI-KOS")
-    APP_ENV: Literal["development", "staging", "production"] = Field(default="development")
+    APP_ENV: Literal["development", "staging", "production", "test"] = Field(default="development")
     APP_HOST: str = Field(default="0.0.0.0")
     APP_PORT: int = Field(default=8000)
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(default="INFO")

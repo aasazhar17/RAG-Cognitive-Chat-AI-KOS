@@ -91,7 +91,10 @@ async def upload_document(
     try:
         with open(file_path, "wb") as buffer:
             # Read content in chunks to be memory efficient
-            while content := await file.read(1024 * 1024):
+            while True:
+                content = await file.read(1024 * 1024)
+                if not content:
+                    break
                 buffer.write(content)
     except Exception as e:
         logger.error(f"Failed to write file to local storage directory: {e}", exc_info=True)
@@ -112,6 +115,8 @@ async def upload_document(
 
         # Map nodes to texts, page numbers, and embeddings
         chunks = [node.text for node in nodes]
+        if not chunks:
+            raise ValueError("No quality chunks were produced from the uploaded PDF")
         
         # Helper to convert page metadata string safely to integer
         def extract_page_num(node) -> int:
@@ -143,7 +148,7 @@ async def upload_document(
         logger.info(f"Ingestion pipeline completed for document {db_doc.id}")
         return {
             "success": True,
-            "document_id": db_doc.id,
+            "document_id": str(db_doc.id),
             "filename": db_doc.original_filename,
             "total_pages": db_doc.total_pages,
             "chunk_count": db_doc.chunk_count,

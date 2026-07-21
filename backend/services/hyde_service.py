@@ -18,11 +18,17 @@ class HyDEService:
         self.client = None
         self.model = "gpt-4o-mini"
 
+        import sys
+        is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
         is_placeholder_key = "placeholder" in settings.OPENAI_API_KEY.lower() or not settings.OPENAI_API_KEY
 
-        if not is_placeholder_key and settings.APP_ENV != "test":
+        if not is_placeholder_key and not is_testing:
             try:
-                self.client = OpenAI(api_key=settings.OPENAI_API_KEY)
+                self.client = OpenAI(
+                    api_key=settings.OPENAI_API_KEY,
+                    timeout=15,
+                    max_retries=1
+                )
                 logger.info("HyDEService initialized with OpenAI client.")
             except Exception as e:
                 logger.warning(f"HyDEService: Failed to initialize OpenAI client. Fallback enabled. Error: {e}")

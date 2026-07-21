@@ -24,7 +24,9 @@ class LLMGuardScanner:
         self.toxicity_scanner = None
         self.invisible_text_scanner = None
 
-        if HAS_LLM_GUARD and settings.APP_ENV != "test":
+        import sys
+        is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
+        if HAS_LLM_GUARD and not is_testing:
             try:
                 # Initialize llm-guard scanners.
                 # Note: These may download weights from HuggingFace on first boot.

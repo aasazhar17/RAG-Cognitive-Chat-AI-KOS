@@ -17,17 +17,24 @@ class RerankerService:
         self.model = None
         self.tokenizer = None
         self.use_real_model = False
+        self._model_loaded = False
 
-        # Attempt to load Hugging Face libraries if environment supports it and not low resource
+    def _load_model(self) -> None:
+        if self._model_loaded:
+            return
+        self._model_loaded = True
+
         import os
+        import sys
         is_low_resource = os.environ.get("LOW_RESOURCE_MODE", "False").lower() == "true"
+        is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
 
-        if settings.APP_ENV != "test" and not is_low_resource:
+        if not is_testing and not is_low_resource:
             try:
                 import torch
                 from transformers import AutoTokenizer, AutoModelForSequenceClassification
                 
-                logger.info("Initializing Cross-Encoder model BAAI/bge-reranker-base...")
+                logger.info("Initializing Cross-Encoder model BAAI/bge-reranker-base (Lazy Loading)...")
                 self.tokenizer = AutoTokenizer.from_pretrained("BAAI/bge-reranker-base")
                 self.model = AutoModelForSequenceClassification.from_pretrained("BAAI/bge-reranker-base")
                 self.model.eval()
@@ -38,7 +45,7 @@ class RerankerService:
                     f"Reranker: Could not load Hugging Face model (falling back to lexical overlap matcher). Error: {e}"
                 )
         else:
-            logger.info("Reranker: Lexical overlap mode active (low resource or test mode active).")
+            logger.info("Reranker: Lexical overlap mode active (test mode or low resource active).")
 
     def _lexical_score(self, query: str, text: str) -> float:
         """
@@ -60,11 +67,13 @@ class RerankerService:
         if not candidates:
             return []
 
+        self._load_model()
         scored_candidates = []
 
         if self.use_real_model:
             try:
                 import torch
+                import math
                 # Batch evaluation using Hugging Face
                 texts = [c["text"] for c in candidates]
                 pairs = [[query, text] for text in texts]
@@ -81,7 +90,9 @@ class RerankerService:
                 
                 for idx, score in enumerate(logits):
                     cand_copy = dict(candidates[idx])
-                    cand_copy["rerank_score"] = float(score)
+                    # Sigmoid probability normalization
+                    prob_score = 1.0 / (1.0 + math.exp(-float(score)))
+                    cand_copy["rerank_score"] = prob_score
                     scored_candidates.append(cand_copy)
 
             except Exception as e:

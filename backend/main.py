@@ -1,6 +1,8 @@
 import logging
+import socket
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+import uvicorn
 
 from backend.config.config import settings
 from backend.config.logging_config import setup_logging
@@ -11,6 +13,7 @@ from backend.api.endpoints.documents import router as documents_router
 from backend.api.endpoints.observability import router as observability_router
 from backend.database.session import engine
 from backend.security.rate_limiter import rate_limiter
+from backend.graph.nodes.rag import prewarm_runtime_services
 
 logger = logging.getLogger("backend.main")
 
@@ -33,6 +36,8 @@ async def lifespan(app: FastAPI):
             logger.info("Local SQLite database initialized.")
         except Exception as e:
             logger.critical(f"Failed to bootstrap database metadata schemas. Error: {e}")
+
+    prewarm_runtime_services()
 
     yield
 
@@ -75,3 +80,34 @@ register_exception_handlers(app)
 app.include_router(core_router)
 app.include_router(documents_router)
 app.include_router(observability_router)
+
+
+def find_free_port(host: str, start_port: int, max_tries: int = 20) -> int:
+    """Return the first available TCP port starting from start_port."""
+    for port in range(start_port, start_port + max_tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind((host, port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError(f"No free port found in range {start_port}-{start_port + max_tries - 1}")
+
+
+def run_server() -> None:
+    """Launch the FastAPI app with a graceful fallback if the preferred port is busy."""
+    setup_logging()
+    host = settings.APP_HOST
+    preferred_port = int(settings.APP_PORT)
+    port = find_free_port(host, preferred_port)
+    if port != preferred_port:
+        logger.warning(
+            "Port %s is busy; starting backend on fallback port %s instead.",
+            preferred_port,
+            port,
+        )
+    uvicorn.run(app, host=host, port=port, reload=False)
+
+
+if __name__ == "__main__":
+    run_server()

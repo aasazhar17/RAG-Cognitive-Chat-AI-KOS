@@ -3,6 +3,21 @@ import logging
 from typing import List, Dict, Any, Optional
 from rank_bm25 import BM25Okapi
 
+
+class _BM25IndexCache:
+    """Small in-memory cache for BM25 indices keyed by document and chunk content."""
+
+    def __init__(self):
+        self._cache: Dict[tuple, Any] = {}
+
+    def get(self, key: tuple, builder) -> Any:
+        if key not in self._cache:
+            self._cache[key] = builder()
+        return self._cache[key]
+
+
+_bm25_index_cache = _BM25IndexCache()
+
 from backend.repositories.base_vector_store import BaseVectorStore
 
 logger = logging.getLogger(__name__)
@@ -15,6 +30,8 @@ class RetrievalService:
     """
     def __init__(self, vector_store: BaseVectorStore):
         self.vector_store = vector_store
+        self._last_sparse_document_id: Optional[str] = None
+        self._last_sparse_results: Optional[List[Dict[str, Any]]] = None
 
     def _tokenize(self, text: str) -> List[str]:
         """
@@ -52,33 +69,36 @@ class RetrievalService:
     ) -> List[Dict[str, Any]]:
         """
         Performs BM25 search over all chunks loaded from the vector collection.
+        Reuses an in-memory BM25 index for unchanged chunk sets.
         """
         try:
-            # Load all chunks for document matching
+            normalized_document_id = document_id or "__all__"
+            if self._last_sparse_results is not None and self._last_sparse_document_id == normalized_document_id:
+                logger.info("Sparse BM25 search reused cached results for unchanged document scope.")
+                return self._last_sparse_results[:limit]
+
             all_chunks = self.vector_store.get_all_chunks(document_id=document_id)
             if not all_chunks:
                 logger.warning("BM25: Vector store has no document chunks indexed.")
                 return []
 
-            # Prepare tokenized corpus
+            cache_key = (normalized_document_id, tuple(chunk.get("id") for chunk in all_chunks))
             tokenized_corpus = [self._tokenize(chunk["text"]) for chunk in all_chunks]
-            bm25 = BM25Okapi(tokenized_corpus)
+            bm25 = _bm25_index_cache.get(cache_key, lambda: BM25Okapi(tokenized_corpus))
 
-            # Score against query tokens
             query_tokens = self._tokenize(query)
             scores = bm25.get_scores(query_tokens)
 
-            # Map scores to chunks
             ranked_chunks = []
             for idx, score in enumerate(scores):
-                # Keep original metadata structure
                 chunk_copy = dict(all_chunks[idx])
                 chunk_copy["sparse_score"] = float(score)
                 ranked_chunks.append(chunk_copy)
 
-            # Sort descending by sparse score
             ranked_chunks.sort(key=lambda x: x["sparse_score"], reverse=True)
             results = ranked_chunks[:limit]
+            self._last_sparse_document_id = normalized_document_id
+            self._last_sparse_results = results
             logger.info(f"Sparse BM25 search retrieved {len(results)} candidate chunks.")
             return results
         except Exception as e:

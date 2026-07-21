@@ -21,6 +21,8 @@ class AnswerCache:
         self.redis_client = None
         self.local_cache = {}
         self.ttl_seconds = 3600  # 1 Hour
+        self.hits = 0
+        self.misses = 0
 
         import sys
         is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
@@ -95,9 +97,11 @@ class AnswerCache:
 
         latency = time.perf_counter() - start_time
         if cached_val is not None:
+            self.hits += 1
             logger.info(f"CACHE HIT (Answer): resolved answer in {latency * 1000:.2f}ms for: '{query}'")
             return cached_val
 
+        self.misses += 1
         logger.info(f"CACHE MISS (Answer): query answer not cached for: '{query}'")
         return None
 
@@ -121,3 +125,14 @@ class AnswerCache:
         else:
             self.local_cache[key] = response_data
             logger.debug(f"Saved answer to local in-memory cache for key: {key}")
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Return hit/miss counters and computed hit ratio."""
+        total = self.hits + self.misses
+        hit_ratio = round((self.hits / total), 4) if total else 0.0
+        return {
+            "hits": self.hits,
+            "misses": self.misses,
+            "hit_ratio": hit_ratio,
+            "total": total,
+        }

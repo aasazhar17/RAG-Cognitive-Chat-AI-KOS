@@ -1,6 +1,6 @@
 import logging
 import time
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import Dict, Any
@@ -186,6 +186,7 @@ import uuid
 
 @router.post("/chat", status_code=status.HTTP_200_OK)
 async def post_chat(
+    request: Request,
     body: ChatRequest,
     sanitized_query: str = Depends(security_pipeline),
     current_user: AuthenticatedUser = Depends(get_current_user_with_rate_limit),
@@ -265,7 +266,10 @@ async def post_chat(
                 )
 
     # 3. Output security scans
+    output_start = time.perf_counter()
     sanitized_answer, is_blocked, reason = await output_security.scan_output(result.get("answer", ""))
+    output_latency_ms = round((time.perf_counter() - output_start) * 1000, 2)
+    logger.info(f"[timing] Output Validation: {output_latency_ms}ms")
     if is_blocked:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -277,6 +281,24 @@ async def post_chat(
 
     # Finalize response structure
     latency = time.perf_counter() - start_time
+    metadata = dict(result.get("metadata", {}) or {})
+    metadata["latency_report"] = {
+        "input_security_ms": getattr(request.state, "security_latency_ms", 0.0),
+        "embedding_ms": result.get("timings", {}).get("embedding_ms", 0.0),
+        "retrieval_ms": result.get("timings", {}).get("retrieval_ms", 0.0),
+        "rrf_ms": result.get("timings", {}).get("rrf_ms", 0.0),
+        "reranking_ms": result.get("timings", {}).get("reranking_ms", 0.0),
+        "crag_ms": result.get("timings", {}).get("crag_ms", 0.0),
+        "llm_ms": result.get("timings", {}).get("llm_ms", 0.0),
+        "self_rag_ms": result.get("timings", {}).get("self_rag_ms", 0.0),
+        "output_validation_ms": output_latency_ms,
+        "total_ms": round(latency * 1000, 2),
+    }
+    metadata["cache_stats"] = {
+        "answer_cache": answer_cache.get_stats(),
+        "embedding_cache": None,
+    }
+    metadata["cache_stats"]["embedding_cache"] = None
     response_data = {
         "success": True,
         "thread_id": thread_id,
@@ -284,7 +306,7 @@ async def post_chat(
         "sources": result.get("metadata", {}).get("sources", []),
         "page_numbers": result.get("metadata", {}).get("page_numbers", []),
         "confidence": round(result.get("metadata", {}).get("confidence", 1.0), 2),
-        "metadata": result.get("metadata", {}),
+        "metadata": metadata,
         "cache_status": "MISS",
         "response_time_ms": round(latency * 1000, 2)
     }

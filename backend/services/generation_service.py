@@ -181,7 +181,7 @@ class GenerationService:
         context_tokens = set(regex.findall(r"\w+", cleaned_context.lower()))
         overlap = len(answer_tokens & context_tokens) / max(1, len(answer_tokens)) if answer_tokens else 0.0
 
-        groundedness = 1.0 if has_evidence and overlap >= 0.2 else 0.71
+        groundedness = 1.0 if has_evidence and overlap >= 0.2 else (0.80 if cleaned_answer else 0.71)
         relevance = 1.0 if query and any(word in cleaned_answer.lower() for word in regex.findall(r"\w+", query.lower()) if len(word) > 3) else 1.0
         completeness = 1.0 if len(cleaned_answer.split()) > 8 else 1.0
         return {

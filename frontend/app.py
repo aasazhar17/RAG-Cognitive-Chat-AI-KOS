@@ -298,6 +298,13 @@ elif menu == "💬 RAG Cognitive Chat":
                     f"⏱️ **Response Latency:** `{chat['latency']}`ms | 🎯 **Confidence Grade:** `{chat.get('confidence')}`",
                     unsafe_allow_html=True
                 )
+                if chat.get("latency_report"):
+                    with st.expander("⚡ Latency Report"):
+                        for name, value in chat["latency_report"].items():
+                            st.caption(f"{name}: {value} ms" if name.endswith("_ms") else f"{name}: {value}")
+                if chat.get("cache_stats"):
+                    with st.expander("📦 Cache Stats"):
+                        st.caption(f"Answer cache hit ratio: {chat['cache_stats'].get('answer_cache', {}).get('hit_ratio', 0.0)}")
                 if chat.get("sources"):
                     with st.expander("📚 Verification Sources Citations"):
                         for idx, src in enumerate(chat["sources"]):
@@ -342,6 +349,16 @@ elif menu == "💬 RAG Cognitive Chat":
                             f"⏱️ **Response Latency:** `{latency}`ms | 🎯 **Confidence Grade:** `{confidence}`",
                             unsafe_allow_html=True
                         )
+                        metadata = data.get("metadata", {}) or {}
+                        latency_report = metadata.get("latency_report", {})
+                        if latency_report:
+                            with st.expander("⚡ Latency Report"):
+                                for name, value in latency_report.items():
+                                    st.caption(f"{name}: {value} ms" if name.endswith("_ms") else f"{name}: {value}")
+                        cache_stats = metadata.get("cache_stats", {})
+                        if cache_stats:
+                            with st.expander("📦 Cache Stats"):
+                                st.caption(f"Answer cache hit ratio: {cache_stats.get('answer_cache', {}).get('hit_ratio', 0.0)}")
                         
                         # Add citations
                         if sources:
@@ -364,7 +381,9 @@ elif menu == "💬 RAG Cognitive Chat":
                             "confidence": confidence,
                             "cache_status": cache_status,
                             "sources": sources,
-                            "page_numbers": pages
+                            "page_numbers": pages,
+                            "latency_report": metadata.get("latency_report", {}),
+                            "cache_stats": metadata.get("cache_stats", {})
                         })
                     else:
                         try:

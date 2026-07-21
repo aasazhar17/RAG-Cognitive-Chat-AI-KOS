@@ -132,10 +132,13 @@ class CRAGService:
         Returns:
             Tuple[List[Dict[str, Any]], bool]: The enriched list of chunks and a boolean flag indicating if web search was called.
         """
+        if not chunks:
+            return [], False
+
         confidence = self.grade_context(query, chunks)
         web_called = False
 
-        if confidence < 0.70:
+        if confidence < 0.70 and len(chunks) <= 3:
             logger.warning(f"CRAG: Grading confidence {confidence:.2f} < 0.70! Initiating web search enrichment.")
             web_results = self.search_web(query)
             # Append web snippets to local documents

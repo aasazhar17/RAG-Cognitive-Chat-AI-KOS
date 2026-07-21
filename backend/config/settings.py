@@ -1,7 +1,15 @@
 import os
+from pathlib import Path
 from typing import Literal
-from pydantic import Field, SecretStr
+from dotenv import find_dotenv, load_dotenv
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ENV_PATH = find_dotenv(usecwd=True) or str(PROJECT_ROOT / ".env")
+if ENV_PATH:
+    load_dotenv(ENV_PATH, override=False)
 
 
 class Settings(BaseSettings):
@@ -11,7 +19,7 @@ class Settings(BaseSettings):
     """
     # Configuration dict to allow reading from dotenv file
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ENV_PATH,
         env_file_encoding="utf-8",
         extra="ignore"
     )

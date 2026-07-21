@@ -1,5 +1,11 @@
-from pydantic import BaseModel, EmailStr, Field
 from typing import Optional, Dict, Any
+
+from pydantic import BaseModel, Field
+
+try:
+    from pydantic import EmailStr
+except ImportError:  # pragma: no cover - compatibility fallback
+    EmailStr = str
 
 
 class AuthenticatedUser(BaseModel):

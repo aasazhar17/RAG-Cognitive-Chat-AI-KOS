@@ -152,6 +152,33 @@ def test_cross_encoder_reranker(test_reranker_service):
     assert reranked[0]["rerank_score"] > reranked[1]["rerank_score"]
 
 
+def test_sparse_search_reuses_cached_bm25_index(test_vector_store, test_retrieval_service):
+    """
+    Repeated sparse searches against the same chunk set should reuse the BM25 index
+    instead of rebuilding it from scratch on every call.
+    """
+    chunks = [
+        "The graduation criteria requires completing 120 credit hours.",
+        "Students must maintain a minimum GPA of 2.0 to stay in good standing.",
+    ]
+    page_numbers = [1, 2]
+    embeddings = [[(sum(ord(c) for c in text) % 100) / 100.0] * 1536 for text in chunks]
+
+    test_vector_store.add_documents(
+        document_id="doc-cache-100",
+        filename="handbook.pdf",
+        chunks=chunks,
+        page_numbers=page_numbers,
+        embeddings=embeddings,
+    )
+
+    with patch.object(test_vector_store, "get_all_chunks", wraps=test_vector_store.get_all_chunks) as mock_get_all_chunks:
+        test_retrieval_service.sparse_search(query="graduation criteria", limit=2)
+        test_retrieval_service.sparse_search(query="graduation criteria", limit=2)
+
+    assert mock_get_all_chunks.call_count == 1
+
+
 def test_crag_grading_and_tavily_fallback(test_crag_service):
     """
     Validates CRAG grading thresholds. Scores under 0.70 should trigger Tavily searches.

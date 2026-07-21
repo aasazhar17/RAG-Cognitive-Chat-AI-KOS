@@ -85,6 +85,7 @@ async def metrics() -> Dict[str, Any]:
         except Exception:
             pass
 
+    answer_cache_stats = answer_cache.get_stats()
     return {
         "system": {
             "cpu_percent": psutil.cpu_percent(),
@@ -93,6 +94,9 @@ async def metrics() -> Dict[str, Any]:
         },
         "cache": {
             "redis_connected": redis_active,
-            "cached_answers_count": cached_answers_count
+            "cached_answers_count": cached_answers_count,
+            "answer_cache_hit_ratio": answer_cache_stats["hit_ratio"],
+            "answer_cache_hits": answer_cache_stats["hits"],
+            "answer_cache_misses": answer_cache_stats["misses"],
         }
     }

@@ -21,6 +21,8 @@ class EmbeddingCache:
         self.redis_client = None
         self.local_cache = {}
         self.ttl_seconds = 7 * 24 * 60 * 60  # 7 Days
+        self.hits = 0
+        self.misses = 0
 
         import sys
         is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
@@ -97,9 +99,11 @@ class EmbeddingCache:
 
         latency = time.perf_counter() - start_time
         if cached_val is not None:
+            self.hits += 1
             logger.info(f"CACHE HIT: resolved embedding in {latency * 1000:.2f}ms for: '{query}'")
             return cached_val
 
+        self.misses += 1
         logger.info(f"CACHE MISS: query embedding not cached for: '{query}'")
         return None
 
@@ -123,3 +127,14 @@ class EmbeddingCache:
         else:
             self.local_cache[key] = embedding
             logger.debug(f"Saved embedding to local in-memory cache for key: {key}")
+
+    def get_stats(self) -> dict:
+        """Return hit/miss counters and computed hit ratio."""
+        total = self.hits + self.misses
+        hit_ratio = round((self.hits / total), 4) if total else 0.0
+        return {
+            "hits": self.hits,
+            "misses": self.misses,
+            "hit_ratio": hit_ratio,
+            "total": total,
+        }

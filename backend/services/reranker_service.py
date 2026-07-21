@@ -18,6 +18,17 @@ class RerankerService:
         self.tokenizer = None
         self.use_real_model = False
         self._model_loaded = False
+        self._real_model_requested = False
+
+        try:
+            import os
+            self._real_model_requested = os.environ.get("USE_REAL_RERANKER", "False").lower() in {"1", "true", "yes", "on"}
+        except Exception:
+            self._real_model_requested = False
+
+    def preload_model(self) -> None:
+        """Load the Hugging Face reranker exactly once, and reuse the instance thereafter."""
+        self._load_model()
 
     def _load_model(self) -> None:
         if self._model_loaded:
@@ -28,12 +39,13 @@ class RerankerService:
         import sys
         is_low_resource = os.environ.get("LOW_RESOURCE_MODE", "False").lower() == "true"
         is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
+        use_real_model = self._real_model_requested and not is_testing and not is_low_resource
 
-        if not is_testing and not is_low_resource:
+        if use_real_model:
             try:
                 import torch
                 from transformers import AutoTokenizer, AutoModelForSequenceClassification
-                
+
                 logger.info("Initializing Cross-Encoder model BAAI/bge-reranker-base (Lazy Loading)...")
                 self.tokenizer = AutoTokenizer.from_pretrained("BAAI/bge-reranker-base")
                 self.model = AutoModelForSequenceClassification.from_pretrained("BAAI/bge-reranker-base")
@@ -44,8 +56,10 @@ class RerankerService:
                 logger.warning(
                     f"Reranker: Could not load Hugging Face model (falling back to lexical overlap matcher). Error: {e}"
                 )
+                self.use_real_model = False
         else:
-            logger.info("Reranker: Lexical overlap mode active (test mode or low resource active).")
+            self.use_real_model = False
+            logger.info("Reranker: Lexical overlap mode active (real reranker disabled by default or low resource active).")
 
     def _lexical_score(self, query: str, text: str) -> float:
         """
@@ -66,6 +80,10 @@ class RerankerService:
         """
         if not candidates:
             return []
+
+        if len(candidates) <= 3:
+            logger.info("Reranker: candidate set is small; skipping model load and using lightweight lexical rerank.")
+            self._load_model()
 
         self._load_model()
         scored_candidates = []

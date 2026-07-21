@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from fastapi import Request, Depends, HTTPException, status
 from backend.schemas.auth import AuthenticatedUser
 from backend.security.auth import get_current_user
@@ -31,6 +32,8 @@ async def security_pipeline(
     ip_address = request.client.host if request.client else "Unknown-IP"
     user_id = current_user.id
     raw_query = ""
+    request.state.security_latency_ms = 0.0
+    started = time.perf_counter()
 
     # --- Step A: Retrieve Query Payload ---
     if request.method in ["POST", "PUT", "PATCH"]:
@@ -104,6 +107,8 @@ async def security_pipeline(
             except Exception as e:
                 logger.error(f"Failed to inject sanitized query back to request state: {e}")
 
+        request.state.security_latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info(f"[timing] Input Security: {request.state.security_latency_ms}ms")
         return sanitized_query
 
     except HTTPException as http_exc:
@@ -126,11 +131,15 @@ async def security_pipeline(
             outcome="BLOCKED",
             details=f"Code: {error_code} | Msg: {http_exc.detail}"
         )
+        request.state.security_latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info(f"[timing] Input Security: {request.state.security_latency_ms}ms")
         raise http_exc
 
     except Exception as e:
         logger.critical(f"Security pipeline encountered unhandled fault: {e}", exc_info=True)
         log_security_event(user_id, ip_address, "Pipeline System", "SYSTEM_FAULT", "BLOCKED", str(e))
+        request.state.security_latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info(f"[timing] Input Security: {request.state.security_latency_ms}ms")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"success": False, "error": {"code": "SECURITY_FAULT", "message": "Input security verification failed."}}

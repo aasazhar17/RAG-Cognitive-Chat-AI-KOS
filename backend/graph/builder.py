@@ -1,8 +1,11 @@
-import sqlite3
 import logging
 from typing import Any
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.sqlite import SqliteSaver
+
+try:
+    from langgraph.checkpoint.sqlite import SqliteSaver
+except ImportError:  # pragma: no cover - compatibility for newer langgraph
+    from langgraph.checkpoint.memory import MemorySaver as SqliteSaver
 
 from backend.graph.state import GraphState
 from backend.graph.nodes.validation import validate_input
@@ -56,10 +59,13 @@ def build_graph(db_path: str = "checkpoints.db") -> Any:
     """
     logger.info("Initializing LangGraph workflow builder...")
 
-    # Initialize checkpointer saver. Setup connection.
-    # In-memory connection is used if db_path is ':memory:' (ideal for pytest runs)
-    conn = sqlite3.connect(db_path, check_same_thread=False)
-    memory = SqliteSaver(conn)
+    # Initialize checkpointer saver. Prefer SQLite when available; fall back to memory saver otherwise.
+    try:
+        import sqlite3
+        conn = sqlite3.connect(db_path, check_same_thread=False)
+        memory = SqliteSaver(conn)
+    except Exception:
+        memory = SqliteSaver()
 
     # Initialize Graph with defined State schema
     workflow = StateGraph(GraphState)

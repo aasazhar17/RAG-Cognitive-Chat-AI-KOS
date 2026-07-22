@@ -98,15 +98,56 @@ class GenerationService:
                 logger.warning(f"Failed to generate LLM response, falling back to mock answer: {e}")
                 self.client = None
 
-        # Deterministic offline mock response with quality-safe formatting
+        # Deterministic offline fallback using available spotlighted context.
+        contexts = self._parse_spotlighted_context(spotlighted_context)
+        if contexts:
+            relevant_snippets = self._select_relevant_snippets(query, contexts)
+            if relevant_snippets:
+                summary_parts = []
+                for source, page, text in relevant_snippets[:3]:
+                    sentence = re.split(r"(?<=[.!?])\s+", text.strip())[0].strip()
+                    if len(sentence) > 300:
+                        sentence = sentence[:300].rsplit(" ", 1)[0] + "..."
+                    summary_parts.append(f"From {source} (page {page}): {sentence}")
+
+                summary = " ".join(summary_parts)
+                return remove_duplicate_sentences(clean_pdf_text(
+                    f"Based on the provided contexts, here is the relevant information: {summary}"
+                ))
+
+            # If no matching snippets are found, state that the query cannot be answered from the given contexts.
+            sources = ", ".join(sorted({source for source, _, _ in contexts}))
+            return remove_duplicate_sentences(clean_pdf_text(
+                f"I do not have sufficient information to answer the query based on the provided contexts from {sources}. "
+                "The available document excerpts do not contain a direct answer to the question."
+            ))
+
+        # No context was available at all.
+        return "I do not have sufficient information to answer the query based on the provided contexts."
+
+    def _parse_spotlighted_context(self, spotlighted_context: str):
+        """Parse XML-style spotlighted contexts into source/page/text tuples."""
         import re as regex
-        sources_mention = " with verified Tavily web references" if web_used else ""
-        cleaned_query = regex.sub(r"\s+", " ", query).strip()
-        answer = (
-            f"Mock answer: I can provide a grounded response based on the available context{sources_mention}. "
-            f"The query '{cleaned_query}' was processed using the retrieved evidence and the available document excerpts."
+        pattern = regex.compile(
+            r"<context[^>]*source='([^']*)'[^>]*page='([^']*)'>(.*?)</context>",
+            regex.DOTALL | regex.IGNORECASE
         )
-        return remove_duplicate_sentences(clean_pdf_text(answer))
+        matches = pattern.findall(spotlighted_context or "")
+        return [(src.strip(), page.strip(), clean_pdf_text(text.strip())) for src, page, text in matches if text.strip()]
+
+    def _select_relevant_snippets(self, query: str, contexts):
+        """Select the most relevant snippets from parsed spotlighted contexts."""
+        if not query or not contexts:
+            return []
+        query_tokens = set(re.findall(r"\w+", query.lower()))
+        best = []
+        for source, page, text in contexts:
+            text_tokens = set(re.findall(r"\w+", text.lower()))
+            overlap = len(query_tokens & text_tokens)
+            if overlap > 0:
+                best.append((overlap, source, page, text))
+        best.sort(key=lambda x: x[0], reverse=True)
+        return [(src, page, text) for _, src, page, text in best]
 
     def evaluate_self_rag(self, query: str, spotlighted_context: str, answer: str) -> Dict[str, float]:
         """

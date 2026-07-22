@@ -10,6 +10,7 @@ from backend.database.models import Document
 from backend.schemas.auth import AuthenticatedUser
 from backend.security.auth import get_current_user
 from backend.api.dependencies import get_vector_store
+from backend.api.endpoints.core import answer_cache
 from backend.repositories.base_vector_store import BaseVectorStore
 
 from backend.services.ingestion_service import IngestionService
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 UPLOAD_DIR = os.path.join("storage", "uploads")
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB limit
+MAX_FILE_SIZE = 100 * 1024 * 1024  # 100MB limit
 
 # Ensure upload directory exists
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -68,12 +69,24 @@ async def upload_document(
             detail=f"File exceeds size limit of {MAX_FILE_SIZE // (1024 * 1024)}MB."
         )
 
-    # 3. Create unique storage filename
+    # 3. Detect if this user has already uploaded a document with the same filename.
+    existing_doc = db.query(Document).filter(
+        Document.original_filename == file.filename,
+        Document.uploaded_by == current_user.id
+    ).first()
+
+    if existing_doc:
+        logger.info(
+            f"Replacing existing document upload {existing_doc.id} "
+            f"for user {current_user.id} with new file {file.filename}"
+        )
+
+    # 4. Create unique storage filename for the new upload
     unique_id = str(uuid.uuid4())
     stored_filename = f"{unique_id}.pdf"
     file_path = os.path.join(UPLOAD_DIR, stored_filename)
 
-    # 4. Insert initial processing metadata into PostgreSQL/SQLite
+    # 5. Insert initial processing metadata into PostgreSQL/SQLite
     db_doc = Document(
         id=unique_id,
         original_filename=file.filename,
@@ -145,8 +158,36 @@ async def upload_document(
         db.commit()
         db.refresh(db_doc)
 
+        # 8. If this upload replaces an existing document, purge the previous vectors,
+        #    local file copy, and metadata record after successful ingestion.
+        replacement_performed = False
+        if existing_doc:
+            try:
+                vector_store.delete_document(existing_doc.id)
+            except Exception as e:
+                logger.error(f"Failed to delete old vectors for replacement document {existing_doc.id}: {e}")
+
+            old_file_path = os.path.join(UPLOAD_DIR, existing_doc.stored_filename)
+            if os.path.exists(old_file_path):
+                try:
+                    os.remove(old_file_path)
+                    logger.info(f"Deleted replaced file from storage: {old_file_path}")
+                except Exception as e:
+                    logger.error(f"Failed to delete replaced storage file {old_file_path}: {e}")
+
+            try:
+                db.delete(existing_doc)
+                db.commit()
+                replacement_performed = True
+                logger.info(f"Replaced existing document record {existing_doc.id}.")
+            except Exception as e:
+                logger.error(f"Failed to remove old document metadata {existing_doc.id}: {e}")
+
+        # 9. Invalidate cached answers so old query responses do not persist after new uploads
+        answer_cache.clear()
+
         logger.info(f"Ingestion pipeline completed for document {db_doc.id}")
-        return {
+        response = {
             "success": True,
             "document_id": str(db_doc.id),
             "filename": db_doc.original_filename,
@@ -154,6 +195,10 @@ async def upload_document(
             "chunk_count": db_doc.chunk_count,
             "status": db_doc.status
         }
+        if replacement_performed:
+            response["replaced_existing_document"] = True
+            response["replaced_document_id"] = existing_doc.id
+        return response
 
     except Exception as e:
         logger.error(f"Parsing pipeline failed for document {db_doc.id}. Error: {e}", exc_info=True)
@@ -270,6 +315,9 @@ async def delete_document(
     # 3. Delete metadata record from SQL
     db.delete(doc)
     db.commit()
+
+    # 4. Invalidate cached answers after document deletion
+    answer_cache.clear()
 
     logger.info(f"Successfully deleted document {document_id}")
     return {

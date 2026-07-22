@@ -1,3 +1,4 @@
+import logging
 import logging.config
 import sys
 from typing import Dict, Any
@@ -12,14 +13,13 @@ def get_logging_config() -> Dict[str, Any]:
     """
     log_level = settings.LOG_LEVEL
 
-    # Production uses simple format, easily parsable by log routers (fluentd/vector)
-    # or standard JSON formatters.
+    # Default format (production style)
     format_str = (
         "[%(asctime)s] %(levelname)s in %(name)s (%(filename)s:%(lineno)d): %(message)s"
     )
 
+    # Development format (colored output for readability)
     if settings.APP_ENV == "development":
-        # Interactive development format (can be colored by terminals using standard codes)
         format_str = (
             "\033[90m%(asctime)s\033[0m | "
             "\033[1m%(levelname)-8s\033[0m | "
@@ -70,9 +70,10 @@ def get_logging_config() -> Dict[str, Any]:
 def setup_logging() -> None:
     """
     Initialize the application global logging settings.
-    Should be invoked during application startup in backend/api/main.py.
+    Should be invoked during application startup in main.py.
     """
     logging.config.dictConfig(get_logging_config())
     logger = logging.getLogger(__name__)
-    logger.info(f"Logging initialized in environment: {settings.APP_ENV} (Level: {settings.LOG_LEVEL})")
-stream_handler = logging.StreamHandler(sys.stdout)
+    logger.info(
+        f"Logging initialized in environment: {settings.APP_ENV} (Level: {settings.LOG_LEVEL})"
+    )

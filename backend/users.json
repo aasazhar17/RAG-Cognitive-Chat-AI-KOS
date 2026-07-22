@@ -1,0 +1,28 @@
+{
+    "users": [
+        {
+            "id": "user-001",
+            "email": "admin@example.com",
+            "password_hash": "$2b$12$7dr2RE7SAz/9FUMOHBrz0.H/dwPmjyb5Cr5j0Lgk.xlV79GDwtH7u",
+            "password_plain": "admin@123",
+            "is_active": true,
+            "role": "admin"
+        },
+        {
+            "id": "user-002",
+            "email": "user@example.com",
+            "password_hash": "$2b$12$aVRmM82qMgFactGQrnek/OIYQtO2MklVYTY9AZ35YYtQGTWmNAndu",
+            "password_plain": "user@123",
+            "is_active": true,
+            "role": "user"
+        },
+        {
+            "id": "user-003",
+            "email": "test@demo.com",
+            "password_hash": "$2b$12$kY.wGygRrABmG7LQDBvJY.Lub1Lz.ggUWYeM2foTDt56Qc3ycl2CC",
+            "password_plain": "test@123",
+            "is_active": true,
+            "role": "user"
+        }
+    ]
+}

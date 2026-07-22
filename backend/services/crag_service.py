@@ -92,7 +92,7 @@ class CRAGService:
 
     def search_web(self, query: str) -> List[Dict[str, Any]]:
         """
-        Performs web search via Tavily. Falls back to mock results if offline.
+        Performs web search via Tavily. Returns mock results if offline/testing mode is active.
         """
         if self.tavily_client:
             try:
@@ -113,18 +113,15 @@ class CRAGService:
             except Exception as e:
                 logger.error(f"CRAG: Tavily search failure: {e}", exc_info=True)
 
-        # Deterministic mock search snippet fallback
-        logger.info(f"CRAG: Generating mock web results for: '{query}'")
-        return [
-            {
-                "text": f"Mock Tavily Web Search Snippet: Found online data resolving query parameter: '{query}'. Standard regulations and definitions are updated.",
-                "metadata": {
-                    "filename": "https://example.com/mock-search-result",
-                    "page_number": 1,
-                    "source_type": "web"
-                }
+        logger.info(f"CRAG: Using fallback mock internet search for query: '{query}'")
+        return [{
+            "text": f"Mock Tavily web search result for query: {query}",
+            "metadata": {
+                "filename": "https://tavily.com/search",
+                "page_number": 1,
+                "source_type": "web"
             }
-        ]
+        }]
 
     def evaluate_and_enrich(self, query: str, chunks: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], bool]:
         """
@@ -132,18 +129,15 @@ class CRAGService:
         Returns:
             Tuple[List[Dict[str, Any]], bool]: The enriched list of chunks and a boolean flag indicating if web search was called.
         """
-        if not chunks:
-            return [], False
-
         confidence = self.grade_context(query, chunks)
         web_called = False
 
         if confidence < 0.70 and len(chunks) <= 3:
             logger.warning(f"CRAG: Grading confidence {confidence:.2f} < 0.70! Initiating web search enrichment.")
             web_results = self.search_web(query)
-            # Append web snippets to local documents
-            chunks = chunks + web_results
-            web_called = True
+            if web_results:
+                chunks = (chunks or []) + web_results
+                web_called = True
         else:
             logger.info(f"CRAG: Grading confidence {confidence:.2f} >= 0.70. Web search bypassed.")
 

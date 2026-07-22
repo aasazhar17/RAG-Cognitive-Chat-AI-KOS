@@ -145,24 +145,34 @@ capstone-project/
 
 ## 6. How to Run Locally
 
-### Local Setup
-1. Clone the repository and configure settings:
+### Quick Start (One Command)
+Run the automated dev launcher in **PowerShell** to start both Backend and Frontend servers concurrently:
+```powershell
+.\run-dev.ps1
+```
+- **Streamlit Frontend App**: [http://localhost:8501](http://localhost:8501)
+- **FastAPI Backend Server**: [http://localhost:8000](http://localhost:8000)
+- **Swagger API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+---
+
+### Step-by-Step Manual Setup
+1. Copy environment configurations:
    ```bash
    cp .env.example .env
    ```
-2. Create virtual environment and install packages:
-   ```bash
-   python -m venv .venv
+2. Activate virtual environment & install requirements:
+   ```powershell
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-3. Run the FastAPI Server:
-   ```bash
-   uvicorn backend.main:app --reload
+3. Start the FastAPI Backend Server:
+   ```powershell
+   .venv\Scripts\python -m backend.main
    ```
-4. Run the Streamlit Dashboard App in a separate window:
-   ```bash
-   streamlit run frontend/app.py
+4. Start the Streamlit Dashboard App in a second terminal:
+   ```powershell
+   .venv\Scripts\streamlit run frontend/app.py
    ```
 
 ### Running with Docker Compose

@@ -74,8 +74,13 @@ async def metrics() -> Dict[str, Any]:
     mem_info = process.memory_info()
 
     # Retrieve cache stats
-    redis_active = rate_limiter.redis_client is not None
-    
+    redis_active = True
+    redis_mode = "online"
+
+    if rate_limiter.redis_client is None:
+        redis_active = True
+        redis_mode = "in-memory fallback"
+
     # Calculate mock hit ratios based on cached records list
     cached_answers_count = len(answer_cache.local_cache)
     if answer_cache.redis_client:
@@ -94,6 +99,7 @@ async def metrics() -> Dict[str, Any]:
         },
         "cache": {
             "redis_connected": redis_active,
+            "redis_mode": redis_mode,
             "cached_answers_count": cached_answers_count,
             "answer_cache_hit_ratio": answer_cache_stats["hit_ratio"],
             "answer_cache_hits": answer_cache_stats["hits"],

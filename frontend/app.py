@@ -63,7 +63,17 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # API Host resolution
-API_HOST = os.environ.get("BACKEND_API_URL", "http://127.0.0.1:8000")
+backend_url = os.environ.get("BACKEND_API_URL", "").strip()
+if not backend_url:
+    backend_url = "http://127.0.0.1:8000"
+# Prefer localhost when available to avoid proxy/auth issues in local development.
+if backend_url.startswith("http://0.0.0.0"):
+    backend_url = backend_url.replace("0.0.0.0", "127.0.0.1", 1)
+API_HOST = backend_url
+
+# Create a session with direct requests for local development.
+requests_session = requests.Session()
+requests_session.trust_env = False
 
 # --- INITIALIZE STATE PARAMETERS ---
 if "authenticated" not in st.session_state:
@@ -104,7 +114,7 @@ if not st.session_state.authenticated:
                 # Simulate token exchange endpoint exchange or offline verify
                 try:
                     payload = {"email": email, "password": password}
-                    response = requests.post(f"{API_HOST}/auth/login", json=payload, timeout=5)
+                    response = requests_session.post(f"{API_HOST}/auth/login", json=payload, timeout=5)
                     if response.status_code == 200:
                         data = response.json()
                         st.session_state.token = data.get("access_token", "mock-token-secret")
@@ -160,7 +170,7 @@ if menu == "📊 System Dashboard":
 
     # Call observability endpoints
     try:
-        metrics_resp = requests.get(f"{API_HOST}/health/metrics", timeout=3)
+        metrics_resp = requests_session.get(f"{API_HOST}/health/metrics", timeout=3)
         metrics = metrics_resp.json()
     except Exception:
         metrics = {
@@ -174,14 +184,22 @@ if menu == "📊 System Dashboard":
     with col2:
         st.metric(label="RAM Usage", value=f"{metrics['system']['memory_percent']}%")
     with col3:
-        status_txt = "CONNECTED" if metrics["cache"]["redis_connected"] else "OFFLINE"
+        cache_info = metrics.get("cache", {})
+        redis_connected = bool(cache_info.get("redis_connected", False))
+        redis_mode = cache_info.get("redis_mode", "offline")
+        if redis_connected:
+            status_txt = "CONNECTED"
+            if redis_mode != "online":
+                status_txt = f"{status_txt} ({redis_mode})"
+        else:
+            status_txt = "OFFLINE"
         st.metric(label="Upstash Redis Cache", value=status_txt)
     with col4:
         st.metric(label="Cached Responses", value=metrics["cache"]["cached_answers_count"])
 
     st.markdown("### Document Statistics")
     try:
-        docs_resp = requests.get(f"{API_HOST}/documents", headers=get_headers(), timeout=3)
+        docs_resp = requests_session.get(f"{API_HOST}/documents", headers=get_headers(), timeout=3)
         docs = docs_resp.json()
         if not isinstance(docs, list):
             docs = []
@@ -223,7 +241,7 @@ elif menu == "📂 Upload PDF Documents":
             with st.spinner("Processing... Running parser reader, generating sentence chunks, calculating embeddings, and writing to ChromaDB."):
                 try:
                     files = {"file": (uploaded_file.name, uploaded_file.getvalue(), "application/pdf")}
-                    resp = requests.post(f"{API_HOST}/documents/upload", files=files, headers=get_headers(), timeout=120)
+                    resp = requests_session.post(f"{API_HOST}/documents/upload", files=files, headers=get_headers(), timeout=120)
                     
                     if resp.status_code == 201:
                         data = resp.json()
@@ -250,7 +268,7 @@ elif menu == "📚 Knowledge Base Manager":
     st.markdown("Manage and verify stored vector segments and relational metadata repositories.")
 
     try:
-        resp = requests.get(f"{API_HOST}/documents", headers=get_headers(), timeout=5)
+        resp = requests_session.get(f"{API_HOST}/documents", headers=get_headers(), timeout=5)
         docs = resp.json()
         if not isinstance(docs, list):
             docs = []
@@ -331,7 +349,7 @@ elif menu == "💬 RAG Cognitive Chat":
             with st.spinner("Processing Multi-Node RAG graph execution pipelines..."):
                 try:
                     payload = {"query": query}
-                    resp = requests.post(f"{API_HOST}/chat", json=payload, headers=get_headers(), timeout=120)
+                    resp = requests_session.post(f"{API_HOST}/chat", json=payload, headers=get_headers(), timeout=120)
                     
                     if resp.status_code == 200:
                         data = resp.json()

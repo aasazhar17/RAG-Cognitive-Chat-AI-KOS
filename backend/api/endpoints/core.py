@@ -1,5 +1,7 @@
 import logging
 import time
+import json
+import os
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -10,7 +12,7 @@ from backend.config.config import settings
 from backend.database.session import get_db
 from backend.schemas.auth import AuthenticatedUser
 from backend.api.dependencies import get_current_user_with_rate_limit
-from backend.security.auth import get_current_user
+from backend.security.auth import get_current_user, verify_password
 from backend.security.rate_limiter import rate_limiter
 from backend.security.dependencies.pipeline import security_pipeline
 from backend.graph.graph import get_graph
@@ -51,15 +53,65 @@ class LoginRequest(BaseModel):
 async def auth_login(body: LoginRequest) -> Dict[str, Any]:
     """
     POST /auth/login
-    Simulates validation checks and issues a signed, compliant JWT token.
-    Allows testing cognitive loops cleanly.
+    Validates email and password against user credentials stored in users.json.
+    Issues a signed JWT token ONLY if credentials are valid.
+    Returns HTTP 401 Unauthorized if credentials are invalid.
     """
-    logger.info(f"Bypassing login validation rules for user: {body.email}")
+    # Load users from users.json
+    users_file = os.path.join(os.path.dirname(__file__), '../../users.json')
+    
+    try:
+        with open(users_file, 'r') as f:
+            users_data = json.load(f)
+        users = users_data.get('users', [])
+    except Exception as e:
+        logger.error(f"Failed to load users.json: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication service unavailable"
+        )
+    
+    # Find user by email
+    user = None
+    for u in users:
+        if u['email'].lower() == body.email.lower():
+            user = u
+            break
+    
+    # User not found
+    if not user:
+        logger.warning(f"Login failed: User not found - {body.email}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # User not active
+    if not user.get('is_active', False):
+        logger.warning(f"Login failed: User inactive - {body.email}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account is deactivated"
+        )
+    
+    # Verify password
+    if not verify_password(body.password, user['password_hash']):
+        logger.warning(f"Login failed: Invalid password - {body.email}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # ✅ Credentials valid - issue JWT token
+    logger.info(f"Login successful for user: {body.email}")
     payload = {
-        "sub": f"usr-mock-{hash(body.email) & 0xffffffff}",
-        "email": body.email,
-        "role": "authenticated",
-        "user_metadata": {"name": body.email.split("@")[0]}
+        "sub": user['id'],
+        "email": user['email'],
+        "role": user.get('role', 'user'),
+        "user_metadata": {
+            "name": user['email'].split("@")[0],
+            "email": user['email']
+        }
     }
     token = jwt.encode(
         payload,

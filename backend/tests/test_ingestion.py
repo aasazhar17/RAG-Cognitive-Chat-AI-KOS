@@ -75,7 +75,7 @@ def test_pdf_upload_large_file_rejection(client: TestClient, auth_headers: dict)
     """
     Validates that files exceeding maximum upload limits are rejected.
     """
-    oversized_data = b"x" * (11 * 1024 * 1024)  # 11MB payload
+    oversized_data = b"x" * (101 * 1024 * 1024)  # 101MB payload
     file_payload = {"file": ("big_doc.pdf", io.BytesIO(oversized_data), "application/pdf")}
     response = client.post("/documents/upload", files=file_payload, headers=auth_headers)
 

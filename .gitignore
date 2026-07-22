@@ -157,6 +157,7 @@ Thumbs.db
 .chroma_data/
 .redis_data/
 chroma_data/
+chroma/
 redis_data/
 
 # SQLite databases & temp storage
@@ -165,3 +166,8 @@ redis_data/
 *.db-wal
 storage/
 test_output.txt
+debug_chat.py
+fix_search.py
+test_diag.py
+test_login.py
+tmp_check_chat.py

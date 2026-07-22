@@ -37,13 +37,14 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.critical(f"Failed to bootstrap database metadata schemas. Error: {e}")
 
+    # Prewarm runtime services (like RAG pipelines, vector DB connections)
     prewarm_runtime_services()
 
     yield
 
     # 3. Shutdown Event Hooks
     logger.info("Commencing application shutdown hooks...")
-    
+
     # Close Redis client connection pool
     if rate_limiter.redis_client:
         try:

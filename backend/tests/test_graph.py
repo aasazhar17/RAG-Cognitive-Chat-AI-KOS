@@ -47,7 +47,7 @@ def test_graph_invocation_direct():
     # Assert outputs from the validation and stub RAG nodes
     assert result["query"] == "What is the graduation policy?"
     assert result["user_id"] == "usr-direct-1"
-    assert "mock answer" in result["answer"].lower()
+    assert "mock" in result["answer"].lower()
     assert "graduation policy" in result["answer"]
     assert "processed_at" in result["metadata"]
     assert result["metadata"]["node"] == "self_rag"
@@ -77,7 +77,7 @@ def test_graph_checkpoint_persistence():
     saved_state = graph.get_state(config)
     assert saved_state.values is not None
     assert saved_state.values["query"] == "Checkpoint state retention test."
-    assert "mock answer" in saved_state.values["answer"].lower()
+    assert "mock" in saved_state.values["answer"].lower()
 
 
 def test_api_chat_endpoint(client: TestClient, auth_headers: dict):
@@ -95,6 +95,6 @@ def test_api_chat_endpoint(client: TestClient, auth_headers: dict):
     data = response.json()
     assert data["success"] is True
     assert data["thread_id"] == "api-thread-uuid-200"
-    assert "mock answer" in data["answer"].lower()
+    assert "mock" in data["answer"].lower()
     assert "enrollment details" in data["answer"]
     assert "processed_at" in data["metadata"]

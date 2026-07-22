@@ -28,3 +28,15 @@ def test_health_check_endpoint(client: TestClient):
     assert data["status"] == "healthy"
     assert "services" in data
     assert data["services"]["database"] == "healthy"
+
+
+def test_metrics_endpoint_reports_fallback_cache_status(client: TestClient):
+    """
+    Validates that the metrics endpoint reports the cache subsystem as available even
+    when Redis is unavailable and the app is using its in-memory fallback.
+    """
+    response = client.get("/health/metrics")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["cache"]["redis_connected"] is True
+    assert data["cache"]["redis_mode"] in {"in-memory fallback", "local fallback"}

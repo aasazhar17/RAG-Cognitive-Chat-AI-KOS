@@ -5,7 +5,7 @@ from dotenv import find_dotenv, load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
+# Project root aur .env path locate karna
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_PATH = find_dotenv(usecwd=True) or str(PROJECT_ROOT / ".env")
 if ENV_PATH:
@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     Enterprise settings management for AI-KOS.
     Uses pydantic-settings to load variables from environment and validating them.
     """
-    # Configuration dict to allow reading from dotenv file
+    # Config dict to allow reading from dotenv file
     model_config = SettingsConfigDict(
         env_file=ENV_PATH,
         env_file_encoding="utf-8",
@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     REDIS_PASSWORD: str = Field(default="")
     REDIS_SSL: bool = Field(default=False)
     REDIS_DEFAULT_TTL_SECONDS: int = Field(default=3600)
+    REDIS_URL: str = Field(default="rediss://default:password@host.upstash.io:6379")
+    UPSTASH_REDIS_REST_TOKEN: str = Field(default="placeholder-rest-token")
 
     # --- Security Configuration ---
     RATE_LIMIT_PER_MINUTE: int = Field(default=60)
@@ -60,7 +62,3 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = Field(default="placeholder-openai-api-key")
     GROQ_API_KEY: str = Field(default="placeholder-groq-api-key")
     TAVILY_API_KEY: str = Field(default="placeholder-tavily-api-key")
-
-
-# Note: We expose the settings class for type hinting, but configure instantiation
-# in the config.py module to ensure settings are loaded as a singleton.

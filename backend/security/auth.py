@@ -2,6 +2,7 @@ import logging
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
+import bcrypt
 from backend.config.config import settings
 from backend.schemas.auth import AuthenticatedUser
 
@@ -13,6 +14,21 @@ security_scheme = HTTPBearer(
     description="Supabase JWT Bearer token authentication",
     auto_error=False
 )
+
+
+def hash_password(password: str) -> str:
+    """
+    Hash a password using bcrypt.
+    """
+    salt = bcrypt.gensalt()
+    return bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """
+    Verify a password against its bcrypt hash.
+    """
+    return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
 
 
 def verify_jwt_token(token: str) -> dict:

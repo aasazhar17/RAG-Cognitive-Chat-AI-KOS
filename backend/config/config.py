@@ -11,5 +11,5 @@ def get_settings() -> Settings:
     return Settings()
 
 
-# Instantiate global settings singleton
+# Global settings singleton
 settings = get_settings()

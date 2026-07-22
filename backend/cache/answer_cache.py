@@ -3,6 +3,7 @@ import json
 import time
 import logging
 import hashlib
+import copy
 from typing import Dict, Any, Optional
 import redis
 
@@ -99,7 +100,7 @@ class AnswerCache:
         if cached_val is not None:
             self.hits += 1
             logger.info(f"CACHE HIT (Answer): resolved answer in {latency * 1000:.2f}ms for: '{query}'")
-            return cached_val
+            return copy.deepcopy(cached_val)
 
         self.misses += 1
         logger.info(f"CACHE MISS (Answer): query answer not cached for: '{query}'")
@@ -123,7 +124,7 @@ class AnswerCache:
             except Exception as e:
                 logger.error(f"Failed to write to Redis cache: {e}")
         else:
-            self.local_cache[key] = response_data
+            self.local_cache[key] = copy.deepcopy(response_data)
             logger.debug(f"Saved answer to local in-memory cache for key: {key}")
 
     def get_stats(self) -> Dict[str, Any]:
@@ -136,3 +137,17 @@ class AnswerCache:
             "hit_ratio": hit_ratio,
             "total": total,
         }
+
+    def clear(self) -> None:
+        """Clears all cached answer data from Redis or local fallback."""
+        if self.redis_client:
+            try:
+                keys = self.redis_client.keys("answer:*") or []
+                if keys:
+                    self.redis_client.delete(*keys)
+                logger.info("Cleared answer cache in Redis.")
+            except Exception as e:
+                logger.error(f"Failed to clear Redis answer cache: {e}")
+        else:
+            self.local_cache.clear()
+            logger.info("Cleared answer cache in local in-memory store.")

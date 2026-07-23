@@ -255,6 +255,21 @@ async def post_chat(
     start_time = time.perf_counter()
     thread_id = body.thread_id or str(uuid.uuid4())
 
+    # 0. Instant Greeting Check
+    greetings = {"hi", "hello", "hey", "namaste", "good morning", "good afternoon", "good evening", "hi there", "hello there", "who are you"}
+    clean_q = sanitized_query.lower().strip("!.,? ")
+    if clean_q in greetings or clean_q.startswith(("hi ", "hello ", "hey ")):
+        if len(clean_q.split()) <= 3:
+            return {
+                "answer": "Hello! I am your Enterprise AI-KOS Assistant. How can I help you today with Bristol Community College policies, the Employee Handbook, or campus information?",
+                "sources": [],
+                "page_numbers": [],
+                "confidence": 1.0,
+                "thread_id": thread_id,
+                "cache_status": "BYPASS",
+                "response_time_ms": round((time.perf_counter() - start_time) * 1000, 2)
+            }
+
     # 1. Answer cache hit check
     cached_response = answer_cache.get(sanitized_query)
     if cached_response is not None:

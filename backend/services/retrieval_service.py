@@ -73,8 +73,9 @@ class RetrievalService:
         """
         try:
             normalized_document_id = document_id or "__all__"
-            if self._last_sparse_results is not None and self._last_sparse_document_id == normalized_document_id:
-                logger.info("Sparse BM25 search reused cached results for unchanged document scope.")
+            cache_query_key = (normalized_document_id, query)
+            if self._last_sparse_results is not None and self._last_sparse_document_id == cache_query_key:
+                logger.info("Sparse BM25 search reused cached results for unchanged document and query scope.")
                 return self._last_sparse_results[:limit]
 
             all_chunks = self.vector_store.get_all_chunks(document_id=document_id)
@@ -87,6 +88,9 @@ class RetrievalService:
             bm25 = _bm25_index_cache.get(cache_key, lambda: BM25Okapi(tokenized_corpus))
 
             query_tokens = self._tokenize(query)
+            if not query_tokens:
+                query_tokens = query.lower().split()
+
             scores = bm25.get_scores(query_tokens)
 
             ranked_chunks = []
@@ -97,9 +101,9 @@ class RetrievalService:
 
             ranked_chunks.sort(key=lambda x: x["sparse_score"], reverse=True)
             results = ranked_chunks[:limit]
-            self._last_sparse_document_id = normalized_document_id
+            self._last_sparse_document_id = cache_query_key
             self._last_sparse_results = results
-            logger.info(f"Sparse BM25 search retrieved {len(results)} candidate chunks.")
+            logger.info(f"Sparse BM25 search retrieved {len(results)} candidate chunks for query: '{query}'")
             return results
         except Exception as e:
             logger.error(f"Sparse BM25 search failed: {e}", exc_info=True)

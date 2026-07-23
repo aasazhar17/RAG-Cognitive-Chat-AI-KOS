@@ -114,6 +114,12 @@ class AnswerCache:
         if not normalized or not response_data:
             return
 
+        # Do not cache mock/fallback answers
+        ans = str(response_data.get("answer", "") or response_data.get("output", ""))
+        if "Based on the provided contexts, here is the relevant information:" in ans and "AI-KOS Technologies Pvt." in ans:
+            logger.info("Skipping cache for fallback answer.")
+            return
+
         key = self._get_key(normalized)
         serialized = json.dumps(response_data)
 

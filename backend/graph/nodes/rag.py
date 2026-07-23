@@ -35,9 +35,9 @@ def prewarm_runtime_services() -> None:
 
 def embedding_cache_node(state: GraphState) -> Dict[str, Any]:
     """
-    Graph Node executing query embedding generation, checking the Upstash Redis cache.
+    Graph Node executing query embedding generation with LRU caching.
     """
-    query = state.get("query", "")
+    query = state.get("search_query") or state.get("query", "")
     started = time.perf_counter()
     logger.info(f"LangGraph Node [embedding_cache]: Generating query vector for '{query}'")
     
@@ -51,11 +51,16 @@ def hyde_node(state: GraphState) -> Dict[str, Any]:
     """
     Graph Node executing HyDE. Generates 3 hypothetical passages and averages vectors.
     """
-    query = state.get("query", "")
+    query = state.get("search_query") or state.get("query", "")
     logger.info(f"LangGraph Node [hyde]: Refining query vector using HyDE for '{query}'")
     
     hyde_embedding = hyde_service.get_hyde_embedding(query)
     return {"hyde_embedding": hyde_embedding}
+
+
+def hyde_node_async(state: GraphState) -> Dict[str, Any]:
+    """Compatibility wrapper for sync HyDE node."""
+    return hyde_node(state)
 
 
 def _run_async(coro):
@@ -88,14 +93,14 @@ async def hybrid_retrieval_node_async(state: GraphState) -> Dict[str, Any]:
     Graph Node performing Dense search (with HyDE embedding) and Sparse search (with query)
     concurrently to minimize wall-clock retrieval latency.
     """
-    query = state.get("query", "")
+    query = state.get("search_query") or state.get("query", "")
     hyde_embedding = state.get("hyde_embedding", [])
 
     started = time.perf_counter()
     logger.info("LangGraph Node [hybrid_retrieval]: Launching Dense and BM25 search concurrently.")
 
-    dense_task = asyncio.to_thread(retrieval_service.dense_search, hyde_embedding, 20)
-    sparse_task = asyncio.to_thread(retrieval_service.sparse_search, query, 20)
+    dense_task = asyncio.to_thread(retrieval_service.dense_search, hyde_embedding, 25)
+    sparse_task = asyncio.to_thread(retrieval_service.sparse_search, query, 25)
     dense_results, sparse_results = await asyncio.gather(dense_task, sparse_task)
 
     elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
@@ -206,6 +211,9 @@ def llm_generation_node(state: GraphState) -> Dict[str, Any]:
     """
     Graph Node generating grounded response using the spotlighted contexts.
     """
+    if state.get("answer"):
+        return {"answer": state.get("answer")}
+
     query = state.get("query", "")
     spotlighted_context = state.get("spotlighted_context", "")
     web_used = state.get("web_used", False)

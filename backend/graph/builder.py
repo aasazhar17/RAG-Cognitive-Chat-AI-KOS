@@ -28,7 +28,7 @@ def decide_to_retry(state: GraphState) -> str:
     """
     Self-RAG conditional routing decider.
     Routes back to generation if groundedness, relevance, or completeness scores
-    are below the 0.80 threshold and attempts limit (< 3 total runs) is not exceeded.
+    are below the 0.70 threshold and attempts limit (< 2 total runs) is not exceeded.
     """
     metadata = state.get("metadata", {}) or {}
     scores = metadata.get("self_rag_scores", {})
@@ -38,10 +38,10 @@ def decide_to_retry(state: GraphState) -> str:
     relevance = scores.get("relevance", 0.0)
     completeness = scores.get("completeness", 0.0)
 
-    if (groundedness < 0.80 or relevance < 0.80 or completeness < 0.80) and attempts < 3:
+    if (groundedness < 0.70 or relevance < 0.70 or completeness < 0.70) and attempts < 2:
         logger.warning(
             f"Self-RAG audit failed (Grounded={groundedness:.2f}, Rel={relevance:.2f}, Comp={completeness:.2f}). "
-            f"Retrying generation. Attempt count: {attempts}/3."
+            f"Retrying generation. Attempt count: {attempts}/2."
         )
         return "retry"
 

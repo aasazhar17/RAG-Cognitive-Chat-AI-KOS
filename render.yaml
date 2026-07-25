@@ -19,6 +19,16 @@ services:
         sync: false
       - key: LOW_RESOURCE_MODE
         value: "True"
+      - key: REDIS_HOST
+        value: probable-wallaby-137405.upstash.io
+      - key: REDIS_PORT
+        value: "6379"
+      - key: REDIS_PASSWORD
+        value: gQAAAAAAAhi9AAIgcDIyYTI3YTI2MzZkM2Y0NzUzODEwNGJlNzk5MjY1N2VhYQ
+      - key: REDIS_SSL
+        value: "True"
+      - key: REDIS_URL
+        value: rediss://default:gQAAAAAAAhi9AAIgcDIyYTI3YTI2MzZkM2Y0NzUzODEwNGJlNzk5MjY1N2VhYQ@probable-wallaby-137405.upstash.io:6379
 
   # 2. Streamlit Frontend Web Service
   - type: web
@@ -29,7 +39,4 @@ services:
     startCommand: python -m streamlit run frontend/app.py --server.port $PORT --server.address 0.0.0.0
     envVars:
       - key: BACKEND_API_URL
-        fromService:
-          name: ai-kos-backend
-          type: web
-          property: host
+        value: https://ai-kos-backend.onrender.com

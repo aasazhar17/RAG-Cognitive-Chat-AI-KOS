@@ -49,12 +49,16 @@ class ChromaVectorStore(BaseVectorStore):
                     logger.warning(
                         f"ChromaDB HTTP client connection failed. Falling back to local PersistentClient. Error: {e}"
                     )
+                    import os
+                    os.makedirs("./chroma_data", exist_ok=True)
                     self.client = chromadb.PersistentClient(path="./chroma_data")
             else:
                 logger.info(
                     f"ChromaDB HTTP server not reachable at {settings.CHROMADB_HOST}:{settings.CHROMADB_PORT}. "
                     "Falling back to local PersistentClient immediately."
                 )
+                import os
+                os.makedirs("./chroma_data", exist_ok=True)
                 self.client = chromadb.PersistentClient(path="./chroma_data")
 
         # Get or create our knowledge base collection

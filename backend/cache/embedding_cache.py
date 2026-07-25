@@ -28,33 +28,24 @@ class EmbeddingCache:
         is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
         # Only connect to Redis if a host is set and not a placeholder
         if settings.REDIS_HOST and "placeholder" not in settings.REDIS_HOST.lower() and not is_testing:
-            import socket
-            is_reachable = False
             try:
-                with socket.create_connection(
-                    (settings.REDIS_HOST, int(settings.REDIS_PORT)),
-                    timeout=0.5
-                ):
-                    is_reachable = True
-            except Exception:
-                is_reachable = False
-
-            if is_reachable:
-                try:
+                if settings.REDIS_URL and "placeholder" not in settings.REDIS_URL.lower():
+                    self.redis_client = redis.Redis.from_url(
+                        settings.REDIS_URL,
+                        socket_connect_timeout=3.0
+                    )
+                else:
                     self.redis_client = redis.Redis(
                         host=settings.REDIS_HOST,
                         port=settings.REDIS_PORT,
                         password=settings.REDIS_PASSWORD,
                         ssl=settings.REDIS_SSL,
-                        socket_timeout=2.0
+                        socket_connect_timeout=3.0
                     )
-                    self.redis_client.ping()
-                    logger.info("EmbeddingCache connected to Upstash Redis.")
-                except Exception as e:
-                    logger.warning(f"EmbeddingCache: Redis connection failed, using local in-memory fallback. Error: {e}")
-                    self.redis_client = None
-            else:
-                logger.info("Redis server not reachable, using local in-memory fallback immediately.")
+                self.redis_client.ping()
+                logger.info("EmbeddingCache connected to Upstash Redis.")
+            except Exception as e:
+                logger.warning(f"EmbeddingCache: Redis connection failed, using local in-memory fallback. Error: {e}")
                 self.redis_client = None
         else:
             logger.info("EmbeddingCache initialized with local in-memory store.")

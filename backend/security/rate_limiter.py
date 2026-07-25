@@ -21,38 +21,29 @@ class SlidingWindowRateLimiter:
         is_testing = settings.APP_ENV == "test" or "pytest" in sys.modules
         # Initialize real redis connection if host is configured and not a placeholder
         if settings.REDIS_HOST and "placeholder" not in settings.REDIS_HOST.lower() and not is_testing:
-            import socket
-            is_reachable = False
             try:
-                with socket.create_connection(
-                    (settings.REDIS_HOST, int(settings.REDIS_PORT)),
-                    timeout=0.5
-                ):
-                    is_reachable = True
-            except Exception:
-                is_reachable = False
-
-            if is_reachable:
-                try:
-                    # Upstash Redis URLs usually require SSL setup
+                if settings.REDIS_URL and "placeholder" not in settings.REDIS_URL.lower():
+                    self.redis_client = redis.Redis.from_url(
+                        settings.REDIS_URL,
+                        socket_connect_timeout=3.0,
+                        decode_responses=True
+                    )
+                else:
                     self.redis_client = redis.Redis(
                         host=settings.REDIS_HOST,
                         port=settings.REDIS_PORT,
                         password=settings.REDIS_PASSWORD,
                         ssl=settings.REDIS_SSL,
-                        socket_connect_timeout=2.0,
+                        socket_connect_timeout=3.0,
                         decode_responses=True
                     )
-                    # Verify connection health
-                    self.redis_client.ping()
-                    logger.info(f"Rate Limiter connected to Redis at {settings.REDIS_HOST}:{settings.REDIS_PORT}")
-                except Exception as e:
-                    logger.warning(
-                        f"Failed to connect to Redis. Defaulting to in-memory rate limiter. Error: {e}"
-                    )
-                    self.redis_client = None
-            else:
-                logger.info("Redis server not reachable, using in-memory rate limiter fallback immediately.")
+                # Verify connection health
+                self.redis_client.ping()
+                logger.info(f"Rate Limiter connected to Redis at {settings.REDIS_HOST}:{settings.REDIS_PORT}")
+            except Exception as e:
+                logger.warning(
+                    f"Failed to connect to Redis. Defaulting to in-memory rate limiter. Error: {e}"
+                )
                 self.redis_client = None
         else:
             logger.info("Using in-memory rate limiter fallback.")

@@ -172,12 +172,12 @@ if menu == "📊 System Dashboard":
 
     # Call observability endpoints
     try:
-        metrics_resp = requests_session.get(f"{API_HOST}/health/metrics", timeout=3)
+        metrics_resp = requests_session.get(f"{API_HOST}/health/metrics", timeout=15)
         metrics = metrics_resp.json()
     except Exception:
         metrics = {
-            "system": {"cpu_percent": 1.2, "memory_percent": 18.4},
-            "cache": {"redis_connected": False, "cached_answers_count": 0}
+            "system": {"cpu_percent": 0.0, "memory_percent": 0.0},
+            "cache": {"redis_connected": False, "redis_mode": "connecting...", "cached_answers_count": 0}
         }
 
     col1, col2, col3, col4 = st.columns(4)
@@ -201,7 +201,7 @@ if menu == "📊 System Dashboard":
 
     st.markdown("### Document Statistics")
     try:
-        docs_resp = requests_session.get(f"{API_HOST}/documents", headers=get_headers(), timeout=3)
+        docs_resp = requests_session.get(f"{API_HOST}/documents", headers=get_headers(), timeout=15)
         docs = docs_resp.json()
         if not isinstance(docs, list):
             docs = []

@@ -69,9 +69,15 @@ if not backend_url:
 # Prefer localhost when available to avoid proxy/auth issues in local development.
 if backend_url.startswith("http://0.0.0.0"):
     backend_url = backend_url.replace("0.0.0.0", "127.0.0.1", 1)
+
 if not backend_url.startswith(("http://", "https://")):
-    backend_url = f"https://{backend_url}"
-API_HOST = backend_url
+    # If host is just service name like 'ai-kos-backend' without domain or port
+    if "." not in backend_url and ":" not in backend_url:
+        backend_url = f"https://{backend_url}.onrender.com"
+    else:
+        backend_url = f"https://{backend_url}"
+
+API_HOST = backend_url.rstrip("/")
 
 # Create a session with direct requests for local development.
 requests_session = requests.Session()
